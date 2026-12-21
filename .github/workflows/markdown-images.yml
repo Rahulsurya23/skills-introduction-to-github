@@ -1,0 +1,49 @@
+name: Check Markdown images
+
+# Verify that every local image referenced from Markdown exists in the repo.
+# This catches renamed/missing screenshots in the course steps early,
+# before a learner hits a broken image. External (http/https) images are ignored.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+# Least privilege: this check only reads the repository.
+permissions:
+  contents: read
+
+jobs:
+  local-images:
+    name: Referenced local images exist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify referenced images exist
+        run: |
+          python3 <<'PYEOF'
+          import pathlib
+          import re
+          import sys
+
+          # Matches Markdown image/link targets like (/images/foo.png) or (images/foo.png)
+          pattern = re.compile(r"\(/?(images/[^)\s]+)\)")
+
+          missing = []
+          for md in sorted(pathlib.Path(".").rglob("*.md")):
+              if ".git" in md.parts:
+                  continue
+              for ref in pattern.findall(md.read_text(encoding="utf-8")):
+                  if not pathlib.Path(ref).is_file():
+                      missing.append(f"{md}: {ref}")
+
+          if missing:
+              print("Missing referenced images:")
+              print("\n".join(missing))
+              sys.exit(1)
+
+          print("All referenced local images exist.")
+          PYEOF
